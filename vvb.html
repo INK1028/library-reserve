@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图书馆晚间预约</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<!-- LeanCloud SDK -->
+<script src="https://cdn.jsdelivr.net/npm/leancloud-storage@4.15.2/dist/av-min.js"></script>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --bg2: #141820;
+    --card: #1a1f2b;
+    --card-hover: #212838;
+    --border: #2a3142;
+    --fg: #e8eaf0;
+    --fg-muted: #8892a4;
+    --accent: #e8a838;
+    --accent-glow: rgba(232, 168, 56, 0.25);
+    --accent-dim: #c48a20;
+    --success: #3dd68c;
+    --success-bg: rgba(61, 214, 140, 0.1);
+    --danger: #f05e5e;
+    --danger-bg: rgba(240, 94, 94, 0.1);
+    --info: #5ea8f0;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .bg-atmosphere {
+    position: fixed; inset: 0; z-index: 0;
+    pointer-events: none; overflow: hidden;
+  }
+  .bg-atmosphere::before {
+    content: '';
+    position: absolute; top: -30%; left: -20%;
+    width: 70vw; height: 70vw;
+    background: radial-gradient(circle, rgba(232,168,56,0.06) 0%, transparent 65%);
+    animation: floatBlob 20s ease-in-out infinite;
+  }
+  .bg-atmosphere::after {
+    content: '';
+    position: absolute; bottom: -20%; right: -15%;
+    width: 55vw; height: 55vw;
+    background: radial-gradient(circle, rgba(94,168,240,0.04) 0%, transparent 60%);
+    animation: floatBlob 25s ease-in-out infinite reverse;
+  }
+  @keyframes floatBlob {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(5%, -8%) scale(1.05); }
+    66% { transform: translate(-3%, 5%) scale(0.95); }
+  }
+  .stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .star {
+    position: absolute; width: 2px; height: 2px;
+    background: rgba(232, 168, 56, 0.4); border-radius: 50%;
+    animation: twinkle var(--dur) ease-in-out infinite;
+    animation-delay: var(--delay);
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.2; transform: scale(1); }
+    50% { opacity: 0.8; transform: scale(1.5); }
+  }
+  .app-container {
+    position: relative; z-index: 1;
+    max-width: 480px; margin: 0 auto;
+    padding: 20px 16px 40px; min-height: 100vh;
+  }
+  .header { text-align: center; padding: 32px 0 24px; }
+  .header-icon {
+    width: 72px; height: 72px; margin: 0 auto 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+    border-radius: 20px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px; color: var(--bg);
+    box-shadow: 0 8px 32px var(--accent-glow), 0 0 0 1px rgba(232,168,56,0.15);
+    animation: iconFloat 4s ease-in-out infinite;
+  }
+  @keyframes iconFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  .header h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 900; font-size: 28px;
+    letter-spacing: 2px; color: var(--fg); line-height: 1.3;
+  }
+  .header .subtitle {
+    color: var(--fg-muted); font-size: 13px;
+    margin-top: 6px; font-weight: 300;
+  }
+  .status-bar {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px; margin-bottom: 20px;
+  }
+  .status-item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px 8px;
+    text-align: center; transition: all 0.3s ease;
+  }
+  .status-item:hover { border-color: rgba(232,168,56,0.2); background: var(--card-hover); }
+  .status-item .label {
+    font-size: 11px; color: var(--fg-muted);
+    margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px;
+  }
+  .status-item .value {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 22px; font-weight: 700; color: var(--fg);
+  }
+  .status-item .value.accent { color: var(--accent); }
+  .status-item .value.success { color: var(--success); }
+  .progress-section { margin-bottom: 24px; }
+  .progress-header {
+    display: flex; justify-content: space-between;
+    align-items: center; margin-bottom: 8px;
+  }
+  .progress-header span { font-size: 13px; color: var(--fg-muted); }
+  .progress-header strong { color: var(--accent); font-weight: 700; }
+  .progress-track {
+    width: 100%; height: 8px; background: var(--bg2);
+    border-radius: 4px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+    border-radius: 4px;
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+  }
+  .progress-fill::after {
+    content: ''; position: absolute; right: 0; top: 0;
+    width: 20px; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3));
+    border-radius: 4px; animation: progressShine 2s ease-in-out infinite;
+  }
+  @keyframes progressShine { 0%,100%{opacity:0} 50%{opacity:1} }
+  .progress-fill.full { background: linear-gradient(90deg, var(--danger), #ff7b7b); }
+  .time-slot-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+    margin-bottom: 20px; position: relative; overflow: hidden;
+  }
+  .time-slot-card::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px; background: linear-gradient(180deg, var(--accent), var(--accent-dim));
+  }
+  .time-slot-header {
+    display: flex; justify-content: space-between;
+    align-items: center; margin-bottom: 8px;
+  }
+  .time-slot-header .slot-label { font-size: 14px; font-weight: 500; color: var(--fg); }
+  .time-badge {
+    background: var(--accent-glow); color: var(--accent);
+    font-size: 12px; font-weight: 700; padding: 3px 10px;
+    border-radius: 20px; letter-spacing: 0.5px;
+  }
+  .time-slot-time {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 26px; font-weight: 700; color: var(--fg); margin-bottom: 4px;
+  }
+  .time-slot-note { font-size: 12px; color: var(--fg-muted); }
+  .form-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px 20px;
+    margin-bottom: 20px; position: relative;
+  }
+  .form-title {
+    font-size: 16px; font-weight: 700; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .form-title i { color: var(--accent); font-size: 14px; }
+  .form-group { margin-bottom: 16px; }
+  .form-group label {
+    display: block; font-size: 13px; color: var(--fg-muted);
+    margin-bottom: 6px; font-weight: 500;
+  }
+  .form-group input {
+    width: 100%; padding: 12px 14px;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--fg);
+    font-size: 15px; font-family: inherit; outline: none;
+    transition: all 0.25s ease;
+  }
+  .form-group input::placeholder { color: rgba(136, 146, 164, 0.5); }
+  .form-group input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+    background: var(--card-hover);
+  }
+  .form-group input.error {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-bg);
+  }
+  .error-msg {
+    font-size: 12px; color: var(--danger); margin-top: 4px;
+    display: none; align-items: center; gap: 4px;
+  }
+  .error-msg.show { display: flex; }
+  .btn-submit {
+    width: 100%; padding: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+    color: var(--bg); font-size: 16px; font-weight: 700;
+    font-family: inherit; border: none; border-radius: var(--radius-sm);
+    cursor: pointer; transition: all 0.3s ease;
+    position: relative; overflow: hidden; letter-spacing: 1px;
+  }
+  .btn-submit::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, transparent 30%, rgba(255,255,255,0.15) 50%, transparent 70%);
+    transform: translateX(-100%); transition: transform 0.5s ease;
+  }
+  .btn-submit:hover::before { transform: translateX(100%); }
+  .btn-submit:hover { box-shadow: 0 6px 24px var(--accent-glow); transform: translateY(-1px); }
+  .btn-submit:active { transform: translateY(0); }
+  .btn-submit:disabled {
+    background: var(--border); color: var(--fg-muted);
+    cursor: not-allowed; box-shadow: none; transform: none;
+  }
+  .btn-submit:disabled::before { display: none; }
+  .btn-submit.loading {
+    pointer-events: none; opacity: 0.7;
+  }
+  .list-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+  }
+  .list-header {
+    display: flex; justify-content: space-between;
+    align-items: center; margin-bottom: 16px;
+  }
+  .list-title {
+    font-size: 16px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .list-title i { color: var(--accent); font-size: 14px; }
+  .list-count {
+    font-size: 12px; color: var(--fg-muted);
+    background: var(--bg2); padding: 3px 10px; border-radius: 20px;
+  }
+  .empty-list { text-align: center; padding: 32px 0; color: var(--fg-muted); }
+  .empty-list i { font-size: 36px; margin-bottom: 12px; opacity: 0.3; display: block; }
+  .empty-list p { font-size: 14px; }
+  .reserve-item {
+    display: flex; align-items: center;
+    padding: 12px; background: var(--bg2);
+    border-radius: var(--radius-sm); margin-bottom: 8px;
+    transition: all 0.25s ease;
+    animation: slideIn 0.35s ease-out backwards;
+    animation-delay: var(--delay, 0s);
+  }
+  .reserve-item:last-child { margin-bottom: 0; }
+  .reserve-item:hover { background: var(--card-hover); }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .reserve-avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: var(--bg);
+    flex-shrink: 0; margin-right: 12px;
+  }
+  .reserve-info { flex: 1; min-width: 0; }
+  .reserve-name {
+    font-size: 14px; font-weight: 600; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .reserve-qq { font-size: 12px; color: var(--fg-muted); margin-top: 2px; }
+  .reserve-time {
+    font-size: 11px; color: var(--fg-muted);
+    flex-shrink: 0; margin-right: 10px;
+  }
+  .btn-cancel {
+    width: 30px; height: 30px; border: none;
+    background: var(--danger-bg); color: var(--danger);
+    border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; transition: all 0.25s ease;
+    flex-shrink: 0; opacity: 0;
+  }
+  .reserve-item:hover .btn-cancel { opacity: 1; }
+  .btn-cancel:hover { background: var(--danger); color: #fff; transform: scale(1.1); }
+  .admin-section { margin-bottom: 20px; }
+  .admin-toggle {
+    width: 100%; padding: 10px; background: transparent;
+    border: 1px dashed var(--border); border-radius: var(--radius-sm);
+    color: var(--fg-muted); font-size: 12px; font-family: inherit;
+    cursor: pointer; transition: all 0.25s ease;
+  }
+  .admin-toggle:hover { border-color: var(--fg-muted); color: var(--fg); }
+  .admin-panel {
+    display: none; background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-top: 10px;
+    animation: fadeDown 0.3s ease;
+  }
+  .admin-panel.show { display: block; }
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .admin-row { display: flex; gap: 10px; margin-bottom: 12px; }
+  .admin-row:last-child { margin-bottom: 0; }
+  .admin-input {
+    flex: 1; padding: 10px 12px; background: var(--bg2);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    color: var(--fg); font-size: 14px; font-family: inherit; outline: none;
+    transition: border-color 0.25s;
+  }
+  .admin-input:focus { border-color: var(--accent); }
+  .btn-admin {
+    padding: 10px 16px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--bg2);
+    color: var(--fg); font-size: 13px; font-family: inherit;
+    cursor: pointer; transition: all 0.25s ease; white-space: nowrap;
+  }
+  .btn-admin:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-admin.danger:hover { border-color: var(--danger); color: var(--danger); }
+  .toast-container {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 9999; display: flex; flex-direction: column;
+    align-items: center; gap: 8px; pointer-events: none;
+    width: 90%; max-width: 400px;
+  }
+  .toast {
+    padding: 12px 20px; border-radius: var(--radius-sm);
+    font-size: 14px; font-weight: 500; pointer-events: auto;
+    animation: toastIn 0.4s ease, toastOut 0.4s ease 2.6s forwards;
+    display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    width: 100%; justify-content: center;
+  }
+  .toast.success {
+    background: linear-gradient(135deg, #1a3a2a, #1a2e28);
+    border: 1px solid rgba(61, 214, 140, 0.3); color: var(--success);
+  }
+  .toast.error {
+    background: linear-gradient(135deg, #3a1a1a, #2e1a1a);
+    border: 1px solid rgba(240, 94, 94, 0.3); color: var(--danger);
+  }
+  .toast.info {
+    background: linear-gradient(135deg, #1a2a3a, #1a2430);
+    border: 1px solid rgba(94, 168, 240, 0.3); color: var(--info);
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(-20px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes toastOut {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-20px); }
+  }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px); z-index: 8888;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease; padding: 20px;
+  }
+  .modal-overlay.show { opacity: 1; pointer-events: auto; }
+  .modal-box {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px 24px;
+    max-width: 340px; width: 100%; text-align: center;
+    transform: scale(0.9); transition: transform 0.3s ease;
+  }
+  .modal-overlay.show .modal-box { transform: scale(1); }
+  .modal-icon { font-size: 36px; margin-bottom: 12px; color: var(--danger); }
+  .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  .modal-desc { font-size: 13px; color: var(--fg-muted); margin-bottom: 20px; line-height: 1.6; }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions button {
+    flex: 1; padding: 11px; border-radius: var(--radius-sm);
+    font-size: 14px; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: all 0.25s ease; border: none;
+  }
+  .btn-modal-cancel {
+    background: var(--bg2); color: var(--fg-muted);
+    border: 1px solid var(--border) !important;
+  }
+  .btn-modal-cancel:hover { color: var(--fg); border-color: var(--fg-muted) !important; }
+  .btn-modal-confirm { background: var(--danger); color: #fff; }
+  .btn-modal-confirm:hover { background: #d84e4e; }
+  .footer { text-align: center; padding: 20px 0; font-size: 12px; color: rgba(136,146,164,0.4); }
+  .full-overlay {
+    position: absolute; inset: 0;
+    background: rgba(12,15,20,0.7); backdrop-filter: blur(2px);
+    border-radius: var(--radius);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 2; opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+  }
+  .full-overlay.show { opacity: 1; pointer-events: auto; }
+  .full-overlay i { font-size: 28px; color: var(--danger); margin-bottom: 8px; }
+  .full-overlay span { font-size: 15px; font-weight: 700; color: var(--danger); }
+  .full-overlay small { font-size: 12px; color: var(--fg-muted); margin-top: 4px; }
+  /* 加载状态 */
+  .loading-spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid rgba(0,0,0,0.2); border-top-color: var(--bg);
+    border-radius: 50%; animation: spin 0.6s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .list-loading {
+    text-align: center; padding: 24px; color: var(--fg-muted); font-size: 14px;
+  }
+  .list-loading .dot-anim::after {
+    content: ''; animation: dots 1.5s steps(4, end) infinite;
+  }
+  @keyframes dots {
+    0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-atmosphere"></div>
+<div class="stars" id="stars"></div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-box">
+    <div class="modal-icon"><i class="fas fa-exclamation-triangle"></i></div>
+    <div class="modal-title" id="modalTitle">确认取消预约</div>
+    <div class="modal-desc" id="modalDesc">取消后名额将释放给其他人，确定要取消吗？</div>
+    <div class="modal-actions">
+      <button class="btn-modal-cancel" onclick="closeModal()">再想想</button>
+      <button class="btn-modal-confirm" id="modalConfirmBtn">确认取消</button>
+    </div>
+  </div>
+</div>
+
+<div class="app-container">
+
+  <header class="header">
+    <div class="header-icon"><i class="fas fa-book-open"></i></div>
+    <h1>图书馆晚间预约</h1>
+    <div class="subtitle">QQ群专属 · 每日限额20人</div>
+  </header>
+
+  <div class="status-bar">
+    <div class="status-item">
+      <div class="label">日期</div>
+      <div class="value" id="dateDisplay" style="font-size:15px;">--</div>
+    </div>
+    <div class="status-item">
+      <div class="label">已约</div>
+      <div class="value accent" id="bookedCount">-</div>
+    </div>
+    <div class="status-item">
+      <div class="label">剩余</div>
+      <div class="value success" id="remainCount">-</div>
+    </div>
+  </div>
+
+  <div class="progress-section">
+    <div class="progress-header">
+      <span>预约进度</span>
+      <span><strong id="progressPercent">-</strong></span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill" style="width: 0%;"></div>
+    </div>
+  </div>
+
+  <div class="time-slot-card">
+    <div class="time-slot-header">
+      <span class="slot-label">今日预约时段</span>
+      <span class="time-badge">晚间场次</span>
+    </div>
+    <div class="time-slot-time">18:00 — 22:00</div>
+    <div class="time-slot-note">请于时段内签到入馆，迟到15分钟视为放弃</div>
+  </div>
+
+  <div class="form-card" style="position:relative;">
+    <div class="full-overlay" id="fullOverlay">
+      <i class="fas fa-ban"></i>
+      <span>今日名额已满</span>
+      <small>明天早点来哦</small>
+    </div>
+    <div class="form-title">
+      <i class="fas fa-pen-to-square"></i>
+      填写预约信息
+    </div>
+    <div class="form-group">
+      <label for="inputName">QQ昵称</label>
+      <input type="text" id="inputName" placeholder="输入你的QQ昵称" maxlength="20" autocomplete="off">
+      <div class="error-msg" id="nameError"><i class="fas fa-circle-exclamation"></i><span></span></div>
+    </div>
+    <div class="form-group">
+      <label for="inputQQ">QQ号</label>
+      <input type="text" id="inputQQ" placeholder="输入你的QQ号" maxlength="12" autocomplete="off" inputmode="numeric">
+      <div class="error-msg" id="qqError"><i class="fas fa-circle-exclamation"></i><span></span></div>
+    </div>
+    <button class="btn-submit" id="btnSubmit" onclick="submitReservation()">
+      <i class="fas fa-check" style="margin-right:6px;"></i>立即预约
+    </button>
+  </div>
+
+  <div class="list-card">
+    <div class="list-header">
+      <div class="list-title">
+        <i class="fas fa-list-check"></i>
+        已预约名单
+      </div>
+      <span class="list-count" id="listCount">加载中</span>
+    </div>
+    <div id="reserveList">
+      <div class="list-loading"><span class="dot-anim">正在加载数据</span></div>
+    </div>
+  </div>
+
+  <div class="admin-section">
+    <button class="admin-toggle" onclick="toggleAdmin()">
+      <i class="fas fa-gear" style="margin-right:4px;"></i> 管理员操作
+    </button>
+    <div class="admin-panel" id="adminPanel">
+      <div class="admin-row">
+        <input type="password" class="admin-input" id="adminPwd" placeholder="输入管理密码（默认：admin）">
+        <button class="btn-admin" onclick="verifyAdmin()">验证</button>
+      </div>
+      <div id="adminActions" style="display:none;">
+        <div class="admin-row">
+          <input type="text" class="admin-input" id="adminQQ" placeholder="输入要移除的QQ号">
+          <button class="btn-admin danger" onclick="adminRemove()">移除</button>
+        </div>
+        <div class="admin-row">
+          <button class="btn-admin danger" style="width:100%;" onclick="adminClearAll()">
+            <i class="fas fa-trash" style="margin-right:4px;"></i>清空今日所有预约
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">数据同步至云端 · 所有人共享</footer>
+</div>
+
+<script>
+  // ============================================================
+  // ★★★ 在这里替换成你自己的 LeanCloud 配置 ★★★
+  // ============================================================
+  AV.init({
+    appId: '替换为你的AppID',
+    appKey: '替换为你的AppKey',
+    serverURL: '替换为你的REST API服务器地址'
+  });
+  // ============================================================
+
+  const MAX_BOOKS = 20;
+  const ADMIN_PASSWORD = 'admin';
+  const TABLE_NAME = 'Reservation';
+
+  // 头像颜色池
+  const AVATAR_COLORS = [
+    '#e8a838','#3dd68c','#5ea8f0','#f05e5e','#c47de8',
+    '#e87838','#38c9d6','#d6c838','#e8388a','#6de838'
+  ];
+  function getAvatarColor(name) {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+    return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+  }
+  function getTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  function formatDateDisplay() {
+    const d = new Date();
+    const w = ['周日','周一','周二','周三','周四','周五','周六'];
+    return `${d.getMonth()+1}月${d.getDate()}日 ${w[d.getDay()]}`;
+  }
+  function formatTime(ts) {
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  }
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // ===== 云端数据操作 =====
+
+  // 查询今日预约
+  async function getData() {
+    const query = new AV.Query(TABLE_NAME);
+    query.equalTo('date', getTodayKey());
+    query.ascending('timestamp');
+    const results = await query.find();
+    return results.map(r => ({
+      id: r.id,
+      name: r.get('name'),
+      qq: r.get('qq'),
+      timestamp: r.get('timestamp')
+    }));
+  }
+
+  // 新增预约
+  async function addReservation(name, qq) {
+    const Obj = AV.Object.extend(TABLE_NAME);
+    const obj = new Obj();
+    obj.set('name', name);
+    obj.set('qq', qq);
+    obj.set('date', getTodayKey());
+    obj.set('timestamp', Date.now());
+    return await obj.save();
+  }
+
+  // 删除预约
+  async function removeReservation(id) {
+    const obj = AV.Object.createWithoutData(TABLE_NAME, id);
+    return await obj.destroy();
+  }
+
+  // 按QQ号删除
+  async function removeByQQ(qq) {
+    const query = new AV.Query(TABLE_NAME);
+    query.equalTo('date', getTodayKey());
+    query.equalTo('qq', qq);
+    const results = await query.find();
+    if (results.length > 0) {
+      return await AV.Object.destroyAll(results);
+    }
+  }
+
+  // 清空今日
+  async function clearToday() {
+    const query = new AV.Query(TABLE_NAME);
+    query.equalTo('date', getTodayKey());
+    const results = await query.find();
+    if (results.length > 0) {
+      return await AV.Object.destroyAll(results);
+    }
+  }
+
+  // ===== 星星 =====
+  function createStars() {
+    const c = document.getElementById('stars');
+    for (let i = 0; i < 30; i++) {
+      const s = document.createElement('div');
+      s.className = 'star';
+      s.style.left = Math.random()*100+'%';
+      s.style.top = Math.random()*100+'%';
+      s.style.setProperty('--dur', (3+Math.random()*4)+'s');
+      s.style.setProperty('--delay', (Math.random()*5)+'s');
+      if (Math.random()>0.7) { s.style.width='3px'; s.style.height='3px'; }
+      c.appendChild(s);
+    }
+  }
+
+  // ===== Toast =====
+  function showToast(msg, type='info') {
+    const c = document.getElementById('toastContainer');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    const icons = { success:'fa-circle-check', error:'fa-circle-xmark', info:'fa-circle-info' };
+    t.innerHTML = `<i class="fas ${icons[type]||icons.info}"></i>${msg}`;
+    c.appendChild(t);
+    setTimeout(() => { if(t.parentNode) t.parentNode.removeChild(t); }, 3000);
+  }
+
+  // ===== 弹窗 =====
+  let modalCallback = null;
+  function showModal(title, desc, onConfirm) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalDesc').textContent = desc;
+    modalCallback = onConfirm;
+    document.getElementById('modalOverlay').classList.add('show');
+  }
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('show');
+    modalCallback = null;
+  }
+  document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+    if (modalCallback) modalCallback();
+    closeModal();
+  });
+  document.getElementById('modalOverlay').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+
+  // ===== UI更新 =====
+  function updateUI(data) {
+    const count = data.length;
+    const remain = Math.max(0, MAX_BOOKS - count);
+    const percent = Math.min(100, Math.round((count / MAX_BOOKS) * 100));
+
+    document.getElementById('dateDisplay').textContent = formatDateDisplay();
+    document.getElementById('bookedCount').textContent = count;
+    document.getElementById('remainCount').textContent = remain;
+    document.getElementById('progressPercent').textContent = percent + '%';
+
+    const fill = document.getElementById('progressFill');
+    fill.style.width = percent + '%';
+    fill.classList.toggle('full', count >= MAX_BOOKS);
+
+    document.getElementById('fullOverlay').classList.toggle('show', count >= MAX_BOOKS);
+    document.getElementById('btnSubmit').disabled = count >= MAX_BOOKS;
+    document.getElementById('listCount').textContent = `共 ${count} 人`;
+
+    renderList(data);
+  }
+
+  function renderList(data) {
+    const c = document.getElementById('reserveList');
+    if (data.length === 0) {
+      c.innerHTML = `<div class="empty-list"><i class="fas fa-inbox"></i><p>暂无预约记录，快来抢位吧</p></div>`;
+      return;
+    }
+    c.innerHTML = data.map((item, i) => {
+      const color = getAvatarColor(item.name);
+      const initial = item.name.charAt(0).toUpperCase();
+      const timeStr = formatTime(item.timestamp);
+      return `
+        <div class="reserve-item" style="--delay:${i*0.05}s">
+          <div class="reserve-avatar" style="background:${color}">${initial}</div>
+          <div class="reserve-info">
+            <div class="reserve-name">${escapeHtml(item.name)}</div>
+            <div class="reserve-qq">QQ: ${escapeHtml(item.qq)}</div>
+          </div>
+          <span class="reserve-time">${timeStr}</span>
+          <button class="btn-cancel" onclick="cancelReservation('${escapeHtml(item.id)}','${escapeHtml(item.name)}','${escapeHtml(item.qq)}')" title="取消预约" aria-label="取消预约">
+            <i class="fas fa-xmark"></i>
+          </button>
+        </div>`;
+    }).join('');
+  }
+
+  // ===== 表单 =====
+  function clearErrors() {
+    document.querySelectorAll('.error-msg').forEach(el => el.classList.remove('show'));
+    document.querySelectorAll('.form-group input').forEach(el => el.classList.remove('error'));
+  }
+  function showError(inputId, errorId, msg) {
+    document.getElementById(inputId).classList.add('error');
+    const e = document.getElementById(errorId);
+    e.querySelector('span').textContent = msg;
+    e.classList.add('show');
+  }
+
+  async function submitReservation() {
+    clearErrors();
+    const nameInput = document.getElementById('inputName');
+    const qqInput = document.getElementById('inputQQ');
+    const name = nameInput.value.trim();
+    const qq = qqInput.value.trim();
+    let valid = true;
+
+    if (!name) { showError('inputName','nameError','请输入QQ昵称'); valid = false; }
+    else if (name.length > 20) { showError('inputName','nameError','昵称最多20个字符'); valid = false; }
+
+    if (!qq) { showError('inputQQ','qqError','请输入QQ号'); valid = false; }
+    else if (!/^\d{5,12}$/.test(qq)) { showError('inputQQ','qqError','请输入正确的QQ号（5-12位数字）'); valid = false; }
+
+    if (!valid) return;
+
+    const btn = document.getElementById('btnSubmit');
+    btn.classList.add('loading');
+    btn.innerHTML = '<span class="loading-spinner"></span>提交中...';
+
+    try {
+      // 先查重
+      const data = await getData();
+      if (data.length >= MAX_BOOKS) {
+        showToast('今日名额已满', 'error');
+        refreshUI();
+        return;
+      }
+      if (data.some(d => d.qq === qq)) {
+        showError('inputQQ', 'qqError', '该QQ号今天已预约过');
+        showToast('你今天已经预约过了', 'error');
+        return;
+      }
+
+      await addReservation(name, qq);
+      nameInput.value = '';
+      qqInput.value = '';
+      showToast('预约成功，记得准时到馆', 'success');
+      refreshUI();
+    } catch (err) {
+      console.error(err);
+      showToast('网络错误，请稍后重试', 'error');
+    } finally {
+      btn.classList.remove('loading');
+      btn.innerHTML = '<i class="fas fa-check" style="margin-right:6px"></i>立即预约';
+    }
+  }
+
+  // ===== 取消预约 =====
+  function cancelReservation(id, name, qq) {
+    showModal(
+      '确认取消预约',
+      `确定要取消 ${name}（QQ: ${qq}）的预约吗？`,
+      async () => {
+        try {
+          await removeReservation(id);
+          showToast('已取消预约', 'info');
+          refreshUI();
+        } catch (err) {
+          showToast('操作失败，请稍后重试', 'error');
+        }
+      }
+    );
+  }
+
+  // ===== 管理员 =====
+  let isAdminVerified = false;
+  function toggleAdmin() {
+    document.getElementById('adminPanel').classList.toggle('show');
+  }
+  function verifyAdmin() {
+    if (document.getElementById('adminPwd').value === ADMIN_PASSWORD) {
+      isAdminVerified = true;
+      document.getElementById('adminActions').style.display = 'block';
+      document.getElementById('adminPwd').disabled = true;
+      showToast('管理员验证成功', 'success');
+    } else {
+      showToast('密码错误', 'error');
+    }
+  }
+  async function adminRemove() {
+    if (!isAdminVerified) return;
+    const qq = document.getElementById('adminQQ').value.trim();
+    if (!qq) { showToast('请输入要移除的QQ号', 'error'); return; }
+    try {
+      await removeByQQ(qq);
+      document.getElementById('adminQQ').value = '';
+      showToast('已移除该预约', 'info');
+      refreshUI();
+    } catch (err) {
+      showToast('未找到或操作失败', 'error');
+    }
+  }
+  function adminClearAll() {
+    if (!isAdminVerified) return;
+    showModal('清空所有预约', '确定要清空今日全部预约记录吗？此操作不可撤销。', async () => {
+      try {
+        await clearToday();
+        showToast('已清空所有预约', 'info');
+        refreshUI();
+      } catch (err) {
+        showToast('操作失败', 'error');
+      }
+    });
+  }
+
+  // ===== 刷新 =====
+  async function refreshUI() {
+    try {
+      const data = await getData();
+      updateUI(data);
+    } catch (err) {
+      console.error(err);
+      document.getElementById('reserveList').innerHTML =
+        '<div class="empty-list"><i class="fas fa-wifi" style="opacity:0.3"></i><p>数据加载失败，请检查网络</p></div>';
+      document.getElementById('bookedCount').textContent = '?';
+      document.getElementById('remainCount').textContent = '?';
+      document.getElementById('progressPercent').textContent = '-';
+    }
+  }
+
+  // ===== 输入监听 =====
+  document.getElementById('inputName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('inputQQ').focus();
+  });
+  document.getElementById('inputQQ').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitReservation();
+  });
+  document.getElementById('inputName').addEventListener('input', () => {
+    document.getElementById('inputName').classList.remove('error');
+    document.getElementById('nameError').classList.remove('show');
+  });
+  document.getElementById('inputQQ').addEventListener('input', () => {
+    document.getElementById('inputQQ').classList.remove('error');
+    document.getElementById('qqError').classList.remove('show');
+  });
+
+  // ===== 初始化 =====
+  function init() {
+    createStars();
+    refreshUI();
+    // 每15秒自动刷新列表（多设备实时同步）
+    setInterval(refreshUI, 15000);
+    // 跨天自动刷新
+    let lastDay = getTodayKey();
+    setInterval(() => {
+      if (getTodayKey() !== lastDay) {
+        lastDay = getTodayKey();
+        refreshUI();
+        showToast('新的一天，预约已重置', 'info');
+      }
+    }, 30000);
+  }
+  init();
+</script>
+</body>
+</html>
